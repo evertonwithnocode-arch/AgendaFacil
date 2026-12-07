@@ -1,0 +1,12 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './contexts/AuthContext'
+import { AppShell } from './layouts/AppShell'
+import { LoginPage } from './pages/LoginPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { AppointmentsPage } from './pages/AppointmentsPage'
+import { ServicesPage } from './pages/ServicesPage'
+import { SettingsPage } from './pages/SettingsPage'
+import { BookingPage } from './pages/BookingPage'
+import { PlansPage } from './pages/PlansPage'
+import { AdminPage } from './pages/AdminPage'
+export default function App(){const {user,loading,configured}=useAuth();if(loading)return <div className="grid min-h-screen place-items-center text-sm text-slate-500">Carregando Agenda Fácil…</div>;return <Routes><Route path="/login" element={configured?(user?<Navigate to="/" replace/>:<LoginPage/>):<LoginPage/>}/><Route path="/agendar/:slug" element={<BookingPage/>}/><Route path="/" element={user?<AppShell/>:<Navigate to="/login" replace/>}><Route index element={<DashboardPage/>}/><Route path="agendamentos" element={<AppointmentsPage/>}/><Route path="servicos" element={<ServicesPage/>}/><Route path="estabelecimento" element={<SettingsPage/>}/><Route path="planos" element={<PlansPage/>}/><Route path="admin" element={<AdminPage/>}/></Route><Route path="*" element={<Navigate to="/" replace/>}/></Routes>}

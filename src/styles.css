@@ -1,0 +1,6 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+@layer components{.field{@apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-violet-100}}
+*{box-sizing:border-box}body{margin:0;background:#f7f8fc;color:#182033;font-family:'DM Sans',sans-serif;font-size:14px}h1,h2,h3,.display{font-family:Manrope,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}::selection{background:#e3defe}
