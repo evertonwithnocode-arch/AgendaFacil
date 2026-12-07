@@ -27,6 +27,7 @@ export function BookingPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+  const [confirmationEmailSent, setConfirmationEmailSent] = useState(false)
 
   const selectedServices = useMemo(() => selectedIds.map(id => services.find(service => service.id === id)).filter((service): service is Service => Boolean(service)), [selectedIds, services])
   const durationMinutes = selectedServices.reduce((sum, service) => sum + service.duration_minutes, 0)
@@ -69,14 +70,15 @@ export function BookingPage() {
     if (!biz || !selectedServices.length || !slot) return
     setBusy(true); setError('')
     try {
-      await createPublicAppointment({ establishmentId: biz.id, serviceIds: selectedServices.map(service => service.id), name, phone, email, startsAt: slot })
+      const result = await createPublicAppointment({ establishmentId: biz.id, serviceIds: selectedServices.map(service => service.id), name, phone, email, startsAt: slot })
+      setConfirmationEmailSent(result.emailSent)
       setDone(true)
     } catch (e) { setError(e instanceof Error ? e.message : 'Não foi possível concluir seu agendamento. Tente outro horário.') }
     finally { setBusy(false) }
   }
 
   if (loading) return <div className="grid min-h-screen place-items-center text-sm text-slate-400">Carregando página…</div>
-  if (done) return <div className="grid min-h-screen place-items-center bg-[#f7f8fc] p-5"><div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><Check size={26}/></span><h1 className="display mt-5 text-2xl font-extrabold">Horário solicitado!</h1><p className="mt-2 text-sm leading-6 text-slate-500">Seu pedido para {selectedServices.map(service => service.name).join(' + ')} foi enviado para {biz?.name}. Aguarde a confirmação.</p><div className="mt-5 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">{new Date(slot).toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}</div></div></div>
+  if (done) return <div className="grid min-h-screen place-items-center bg-[#f7f8fc] p-5"><div className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-soft"><span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><Check size={26}/></span><h1 className="display mt-5 text-2xl font-extrabold">Horário solicitado!</h1><p className="mt-2 text-sm leading-6 text-slate-500">Seu pedido para {selectedServices.map(service => service.name).join(' + ')} foi enviado para {biz?.name}. Aguarde a confirmação.</p><div className="mt-5 rounded-xl bg-slate-50 p-4 text-xs text-slate-600">{new Date(slot).toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}</div><p className={`mt-4 text-xs ${confirmationEmailSent?'text-emerald-700':'text-amber-700'}`}>{confirmationEmailSent?`Enviamos uma cópia da solicitação para ${email}.`:'Não foi possível enviar o e-mail. Entre em contato diretamente com o estabelecimento para confirmar o pedido.'}</p></div></div>
 
   return <div className="min-h-screen bg-[#f7f8fc]"><header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-5xl items-center justify-between px-5 py-4"><div className="flex items-center gap-2"><span className="grid h-8 w-8 place-items-center rounded-xl bg-brand text-white"><Command size={16}/></span><span className="display font-extrabold">agenda<span className="text-brand"> fácil</span></span></div><span className="text-[11px] font-semibold text-slate-400">Agendamento online</span></div></header>
     <main className="mx-auto max-w-5xl px-4 py-8 md:px-5 md:py-12">{biz && <div className="relative mb-7 overflow-hidden rounded-2xl bg-[#17172b] p-6 text-white md:p-8">{biz.cover_url&&<img src={biz.cover_url} alt="" className="absolute inset-0 h-full w-full object-cover"/>}<div className="absolute inset-0 bg-gradient-to-r from-[#17172b]/55 via-[#17172b]/20 to-transparent"/><div className="relative z-10"><div className="flex items-center gap-4">{biz.logo_url&&<img src={biz.logo_url} alt={`Logotipo de ${biz.name}`} className="h-14 w-14 rounded-xl border border-white/20 bg-white/10 object-cover"/>}<div><div className="text-[10px] font-bold uppercase tracking-[.16em] text-violet-300">Agende seu horário</div><h1 className="display mt-2 text-2xl font-extrabold md:text-3xl">{biz.name}</h1></div></div>{biz.description && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">{biz.description}</p>}<div className="mt-4 flex flex-wrap gap-4 text-[11px] text-slate-300">{biz.address && <span className="flex items-center gap-1.5"><MapPin size={13}/>{biz.address}</span>}{biz.phone && <span className="flex items-center gap-1.5"><Phone size={13}/>{biz.phone}</span>}</div></div></div>}

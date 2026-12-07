@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { appointmentRequestedEmail } from '../_shared/email-templates.ts'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 Deno.serve(async (req) => {
@@ -14,8 +15,8 @@ Deno.serve(async (req) => {
     const start = new Date(startsAt)
     if (Number.isNaN(start.valueOf())) return json({ error: 'Horário inválido.' }, 400)
     const [{ data: est, error: estErr }, { data: foundServices, error: svcErr }] = await Promise.all([
-      db.from('establishments').select('id,min_notice_minutes,max_days_ahead').eq('id', establishmentId).single(),
-      db.from('services').select('id,price_cents,duration_minutes,buffer_minutes,active').eq('establishment_id', establishmentId).in('id', serviceIds),
+      db.from('establishments').select('id,name,slug,min_notice_minutes,max_days_ahead').eq('id', establishmentId).single(),
+      db.from('services').select('id,name,price_cents,duration_minutes,buffer_minutes,active').eq('establishment_id', establishmentId).in('id', serviceIds),
     ])
     const services = serviceIds.map((id: string) => foundServices?.find(s => s.id === id))
     if (estErr || svcErr || !est || services.some(s => !s?.active)) return json({ error: 'Estabelecimento ou serviço indisponível.' }, 404)
@@ -48,8 +49,41 @@ Deno.serve(async (req) => {
     if (insertErr) return json({ error: insertErr.code === '23P01' ? 'Esse horário acabou de ser reservado. Escolha outro.' : 'Não foi possível criar o agendamento.' }, 409)
     const { error: relationError } = await db.from('appointment_services').insert(services.map((service, sort_order) => ({ appointment_id: appointment.id, service_id: service!.id, price_cents: service!.price_cents, duration_minutes: service!.duration_minutes, buffer_minutes: service!.buffer_minutes, sort_order })))
     if (relationError) { await db.from('appointments').delete().eq('id', appointment.id); return json({ error: 'Não foi possível salvar os serviços do agendamento.' }, 500) }
-    await db.from('notifications').insert([{ establishment_id: establishmentId, appointment_id: appointment.id, recipient: email.trim(), template: 'appointment_requested', status: 'queued' }])
-    return json({ appointmentId: appointment.id }, 201)
+    const { data: notification, error: notificationError } = await db.from('notifications').insert({ establishment_id: establishmentId, appointment_id: appointment.id, recipient: email.trim(), template: 'appointment_requested', status: 'queued' }).select('id').single()
+    let emailSent = false
+    if (notificationError) console.error('Could not queue appointment email', notificationError)
+    if (notification) {
+      try {
+        const apiKey = Deno.env.get('RESEND_API_KEY')
+        const from = Deno.env.get('RESEND_FROM_EMAIL')
+        if (!apiKey || !from) throw new Error('RESEND_API_KEY and RESEND_FROM_EMAIL must be configured')
+        const appUrl = Deno.env.get('PUBLIC_APP_URL') || 'https://www.agendafacildigital.com.br'
+        const serviceNames = services.map(service => service!.name)
+        const subject = `Pedido de agendamento recebido · ${est.name.replace(/[\r\n]/g, ' ')}`
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          signal: AbortSignal.timeout(8000),
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from,
+            to: [email.trim()],
+            subject,
+            html: appointmentRequestedEmail({ customerName: name.trim(), establishmentName: est.name, serviceNames, startsAt: start.toISOString(), totalPriceCents: priceCents, appointmentUrl: `${appUrl}/agendar/${est.slug}` }),
+          }),
+        })
+        const responseBody = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(typeof responseBody.message === 'string' ? responseBody.message : `Resend returned ${response.status}`)
+        const { error: notificationUpdateError } = await db.from('notifications').update({ status: 'sent', provider_message_id: responseBody.id ?? null, sent_at: new Date().toISOString(), error: null }).eq('id', notification.id)
+        if (notificationUpdateError) console.error('Could not mark appointment email as sent', notificationUpdateError)
+        emailSent = true
+      } catch (emailError) {
+        const reason = emailError instanceof Error ? emailError.message.slice(0, 500) : 'Falha ao enviar pelo Resend'
+        console.error('Could not send appointment email', reason)
+        const { error: notificationUpdateError } = await db.from('notifications').update({ status: 'failed', error: reason }).eq('id', notification.id)
+        if (notificationUpdateError) console.error('Could not mark appointment email as failed', notificationUpdateError)
+      }
+    }
+    return json({ appointmentId: appointment.id, emailSent }, 201)
   } catch (error) { console.error('create-appointment failed', error); return json({ error: 'Erro interno ao processar o agendamento.' }, 500) }
 })
 function json(value: unknown, status = 200) { return new Response(JSON.stringify(value), { status, headers: { ...cors, 'Content-Type': 'application/json' } }) }
