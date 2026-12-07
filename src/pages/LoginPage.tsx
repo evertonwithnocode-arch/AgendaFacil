@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, Check, Command, LoaderCircle, ShieldCheck } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { publicAppUrl } from '../config/urls'
+import { useAuth } from '../contexts/AuthContext'
 
 type Mode = 'login' | 'signup' | 'reset' | 'update-password'
 
 export function LoginPage() {
-  const [mode, setMode] = useState<Mode>('login')
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const recoveryHash = typeof window !== 'undefined' && new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery'
+  const [recovering, setRecovering] = useState(recoveryHash)
+  const [mode, setMode] = useState<Mode>(recoveryHash ? 'update-password' : 'login')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -19,6 +24,7 @@ export function LoginPage() {
     if (!supabase) return
     const { data } = supabase.auth.onAuthStateChange(event => {
       if (event === 'PASSWORD_RECOVERY') {
+        setRecovering(true)
         setMode('update-password')
         setMessage('Crie uma nova senha para sua conta.')
         setError('')
@@ -26,6 +32,10 @@ export function LoginPage() {
     })
     return () => data.subscription.unsubscribe()
   }, [])
+
+  useEffect(() => {
+    if (user && !recovering) navigate('/', { replace: true })
+  }, [user, recovering, navigate])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -46,8 +56,7 @@ export function LoginPage() {
         const { error } = await supabase.auth.updateUser({ password })
         if (error) throw error
         setPassword('')
-        setMode('login')
-        setMessage('Senha atualizada. Agora você já pode entrar na sua conta.')
+        navigate('/', { replace: true })
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
@@ -84,7 +93,7 @@ export function LoginPage() {
         <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white shadow-lg shadow-violet-200 transition hover:bg-violet-700 disabled:opacity-60">{busy ? <LoaderCircle size={17} className="animate-spin" /> : null}{mode === 'signup' ? 'Criar conta' : mode === 'reset' ? 'Enviar link' : mode === 'update-password' ? 'Salvar nova senha' : 'Entrar'}{!busy && <ArrowRight size={16} />}</button>
       </form>
       {(mode === 'login' || mode === 'signup') && <p className="mt-7 text-center text-sm text-slate-500">{mode === 'signup' ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'} <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError(''); setMessage('') }} className="font-bold text-brand hover:underline">{mode === 'signup' ? 'Fazer login' : 'Comece grátis'}</button></p>}
-      {(mode === 'reset' || mode === 'update-password') && <p className="mt-7 text-center text-sm text-slate-500"><button onClick={() => { setMode('login'); setError(''); setMessage('') }} className="font-bold text-brand hover:underline">Voltar ao login</button></p>}
+      {(mode === 'reset' || mode === 'update-password') && <p className="mt-7 text-center text-sm text-slate-500"><button onClick={() => { setRecovering(false); setMode('login'); setError(''); setMessage('') }} className="font-bold text-brand hover:underline">Voltar ao login</button></p>}
       <div className="mt-8 flex items-center justify-center gap-2 text-[11px] text-slate-400"><CalendarCheck size={14} />Feito para negócios que vivem de agenda</div>
     </div></section>
   </div>
